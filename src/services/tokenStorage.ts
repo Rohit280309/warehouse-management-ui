@@ -1,6 +1,11 @@
 const REFRESH_TOKEN_KEY = 'wms_refresh_token'
 
 let inMemoryAccessToken: string | null = null
+let sessionEpoch = 0
+
+export function getSessionEpoch(): number {
+  return sessionEpoch
+}
 
 export function getAccessToken(): string | null {
   return inMemoryAccessToken
@@ -43,8 +48,22 @@ export function setTokens(access: string, refresh?: string): void {
   }
 }
 
-export function clearTokens(): void {
+export function startAuthenticatedSession(
+  access: string,
+  refresh: string
+): number {
+  sessionEpoch += 1
+  setTokens(access, refresh)
+  return sessionEpoch
+}
+
+export function clearInMemorySession(): void {
+  sessionEpoch += 1
   inMemoryAccessToken = null
+}
+
+export function clearTokens(): void {
+  clearInMemorySession()
   setRefreshToken(null)
 }
 

@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 
@@ -14,11 +15,12 @@ import {
 } from '@/services/apiClient'
 import { authService } from '@/services/authService'
 import {
+  clearInMemorySession,
   clearTokens,
   getRefreshToken,
+  getSessionEpoch,
   REFRESH_STORAGE_EVENT_KEY,
-  setAccessToken,
-  setTokens,
+  startAuthenticatedSession,
 } from '@/services/tokenStorage'
 import type { AuthUser, LoginCredentials, UserRole } from '@/types/auth'
 
@@ -26,11 +28,8 @@ export interface AuthProviderProps {
   children: ReactNode
 }
 
-function isAuthRejectionError(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    (error.status === 401 || error.status === 403)
-  )
+function isInvalidSessionError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401
 }
 
 /**
@@ -44,9 +43,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
     Boolean(getRefreshToken())
   )
 
+  const isAuthenticatedRef = useRef(false)
+
+  useEffect(() => {
+    isAuthenticatedRef.current = user !== null
+  }, [user])
+
   const logout = useCallback(() => {
     clearTokens()
     setSessionError(null)
+    setIsInitializing(false)
     setUser(null)
   }, [])
 
@@ -69,10 +75,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.key === REFRESH_STORAGE_EVENT_KEY && !event.newValue) {
-        setAccessToken(null)
+      if (event.key !== REFRESH_STORAGE_EVENT_KEY) {
+        return
+      }
+
+      if (!event.newValue) {
+        clearInMemorySession()
         setSessionError(null)
+        setIsInitializing(false)
         setUser(null)
+        return
+      }
+
+      // If another tab signed in while this tab was logged out, restore session here too.
+      if (!isAuthenticatedRef.current) {
+        setSessionError(null)
+        setIsInitializing(true)
+        setRestoreAttempt((attempt) => attempt + 1)
       }
     }
 
@@ -87,38 +106,45 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     let cancelled = false
+    const startEpoch = getSessionEpoch()
 
     async function restoreSession() {
       try {
         const refreshResult = await refreshSessionAccessToken()
 
+        if (cancelled || getSessionEpoch() !== startEpoch) {
+          return
+        }
+
+        if (refreshResult.status === 'aborted') {
+          return
+        }
+
         if (refreshResult.status === 'invalid') {
-          if (!cancelled) {
-            clearTokens()
-            setSessionError(null)
-            setUser(null)
-          }
+          clearTokens()
+          setSessionError(null)
+          setUser(null)
           return
         }
 
         if (refreshResult.status === 'transient_error') {
-          if (!cancelled) {
-            setSessionError(refreshResult.message)
-          }
+          setSessionError(refreshResult.message)
           return
         }
 
         const currentUser = await authService.getCurrentUser()
-        if (!cancelled) {
-          setSessionError(null)
-          setUser(currentUser)
-        }
-      } catch (error) {
-        if (cancelled) {
+        if (cancelled || getSessionEpoch() !== startEpoch) {
           return
         }
 
-        if (isAuthRejectionError(error)) {
+        setSessionError(null)
+        setUser(currentUser)
+      } catch (error) {
+        if (cancelled || getSessionEpoch() !== startEpoch) {
+          return
+        }
+
+        if (isInvalidSessionError(error)) {
           clearTokens()
           setSessionError(null)
           setUser(null)
@@ -130,7 +156,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           )
         }
       } finally {
-        if (!cancelled) {
+        if (!cancelled && getSessionEpoch() === startEpoch) {
           setIsInitializing(false)
         }
       }
@@ -145,17 +171,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const login = useCallback(async (credentials: LoginCredentials) => {
     const response = await authService.login(credentials)
-    setTokens(response.access, response.refresh)
+    const loginEpoch = startAuthenticatedSession(
+      response.access,
+      response.refresh
+    )
 
     try {
       const currentUser = await authService.getCurrentUser()
+      if (getSessionEpoch() !== loginEpoch) {
+        throw new ApiError('Your session ended before sign-in completed.', 401)
+      }
       setSessionError(null)
       setUser(currentUser)
       return currentUser
     } catch (error) {
-      clearTokens()
-      setSessionError(null)
-      setUser(null)
+      if (getSessionEpoch() === loginEpoch) {
+        clearTokens()
+        setSessionError(null)
+        setUser(null)
+      }
       throw error
     }
   }, [])

@@ -2,6 +2,7 @@ import {
   clearTokens,
   getAccessToken,
   getRefreshToken,
+  getSessionEpoch,
   setTokens,
 } from '@/services/tokenStorage'
 import type { RefreshTokenResponse } from '@/types/auth'
@@ -19,6 +20,7 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
 export type RefreshSessionResult =
   | { status: 'success'; access: string }
   | { status: 'invalid' }
+  | { status: 'aborted' }
   | { status: 'transient_error'; message: string }
 
 export class ApiError extends Error {
@@ -43,7 +45,10 @@ export class ApiError extends Error {
 }
 
 let unauthorizedHandler: (() => void) | null = null
-let activeRefreshPromise: Promise<RefreshSessionResult> | null = null
+let activeRefresh: {
+  epoch: number
+  promise: Promise<RefreshSessionResult>
+} | null = null
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler
@@ -97,7 +102,19 @@ function resolveRequestTarget(path: string): {
 }
 
 function isInvalidTokenStatus(status: number): boolean {
-  return status === 400 || status === 401 || status === 403
+  return status === 400 || status === 401
+}
+
+function isRawBody(body: unknown): body is BodyInit {
+  return (
+    (typeof FormData !== 'undefined' && body instanceof FormData) ||
+    (typeof Blob !== 'undefined' && body instanceof Blob) ||
+    (typeof URLSearchParams !== 'undefined' &&
+      body instanceof URLSearchParams) ||
+    (typeof ArrayBuffer !== 'undefined' &&
+      (body instanceof ArrayBuffer || ArrayBuffer.isView(body))) ||
+    typeof body === 'string'
+  )
 }
 
 function parseErrorPayload(
@@ -182,18 +199,31 @@ async function parseJsonSafely(response: Response): Promise<unknown> {
   }
 }
 
+async function withCrossTabRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.locks &&
+    typeof navigator.locks.request === 'function'
+  ) {
+    return navigator.locks.request('wms_token_refresh_lock', fn)
+  }
+  return fn()
+}
+
 /**
  * Refreshes the in-memory access token using the stored refresh token.
- * Distinguishes rejected/invalid tokens (4xx auth failures) from transient
- * network or server errors (5xx / offline) so valid refresh tokens are preserved.
+ * Deduplicates concurrent refreshes in-tab, serializes across tabs via Web Locks
+ * when available, prevents stale refreshes from resurrecting a logged-out session,
+ * and distinguishes invalid tokens (400/401) from transient network/5xx errors.
  */
 export async function refreshSessionAccessToken(): Promise<RefreshSessionResult> {
-  if (activeRefreshPromise) {
-    return activeRefreshPromise
+  const startEpoch = getSessionEpoch()
+
+  if (activeRefresh && activeRefresh.epoch === startEpoch) {
+    return activeRefresh.promise
   }
 
-  const refresh = getRefreshToken()
-  if (!refresh) {
+  if (!getRefreshToken()) {
     clearTokens()
     return { status: 'invalid' }
   }
@@ -206,53 +236,81 @@ export async function refreshSessionAccessToken(): Promise<RefreshSessionResult>
     }
   }
 
-  activeRefreshPromise = (async (): Promise<RefreshSessionResult> => {
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ refresh }),
-      })
+  const promise = withCrossTabRefreshLock(
+    async (): Promise<RefreshSessionResult> => {
+      if (getSessionEpoch() !== startEpoch) {
+        return { status: 'aborted' }
+      }
 
-      if (!response.ok) {
-        if (isInvalidTokenStatus(response.status)) {
-          clearTokens()
-          unauthorizedHandler?.()
-          return { status: 'invalid' }
+      // Re-read inside the lock so if another tab rotated the refresh token,
+      // this tab sends the latest refresh token from localStorage.
+      const latestRefresh = getRefreshToken()
+      if (!latestRefresh) {
+        clearTokens()
+        return { status: 'invalid' }
+      }
+
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ refresh: latestRefresh }),
+        })
+
+        if (getSessionEpoch() !== startEpoch) {
+          return { status: 'aborted' }
         }
 
+        if (!response.ok) {
+          if (isInvalidTokenStatus(response.status)) {
+            clearTokens()
+            unauthorizedHandler?.()
+            return { status: 'invalid' }
+          }
+
+          return {
+            status: 'transient_error',
+            message: `Authentication server unavailable (HTTP ${response.status}).`,
+          }
+        }
+
+        const data = (await parseJsonSafely(
+          response
+        )) as RefreshTokenResponse | null
+
+        if (getSessionEpoch() !== startEpoch) {
+          return { status: 'aborted' }
+        }
+
+        if (!data?.access) {
+          return {
+            status: 'transient_error',
+            message: 'Unexpected response from authentication server.',
+          }
+        }
+
+        setTokens(data.access, data.refresh)
+        return { status: 'success', access: data.access }
+      } catch {
+        if (getSessionEpoch() !== startEpoch) {
+          return { status: 'aborted' }
+        }
         return {
           status: 'transient_error',
-          message: `Authentication server unavailable (HTTP ${response.status}).`,
+          message: 'Unable to reach the authentication server.',
+        }
+      } finally {
+        if (activeRefresh?.promise === promise) {
+          activeRefresh = null
         }
       }
-
-      const data = (await parseJsonSafely(
-        response
-      )) as RefreshTokenResponse | null
-
-      if (!data?.access) {
-        return {
-          status: 'transient_error',
-          message: 'Unexpected response from authentication server.',
-        }
-      }
-
-      setTokens(data.access, data.refresh)
-      return { status: 'success', access: data.access }
-    } catch {
-      return {
-        status: 'transient_error',
-        message: 'Unable to reach the authentication server.',
-      }
-    } finally {
-      activeRefreshPromise = null
     }
-  })()
+  )
 
-  return activeRefreshPromise
+  activeRefresh = { epoch: startEpoch, promise }
+  return promise
 }
 
 export async function apiRequest<T>(
@@ -269,12 +327,16 @@ export async function apiRequest<T>(
     )
   }
 
+  const rawBody = body !== undefined && isRawBody(body)
+  const serializedBody =
+    body === undefined ? undefined : rawBody ? body : JSON.stringify(body)
+
   const makeHeaders = (tokenOverride?: string | null) => {
     const headers = new Headers(customHeaders)
     if (!isTrustedOrigin) {
       headers.delete('Authorization')
     }
-    if (body !== undefined && !headers.has('Content-Type')) {
+    if (body !== undefined && !rawBody && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
     if (!skipAuth && isTrustedOrigin) {
@@ -286,25 +348,44 @@ export async function apiRequest<T>(
     return headers
   }
 
-  const serializedBody = body !== undefined ? JSON.stringify(body) : undefined
+  const sentAccessToken =
+    !skipAuth && isTrustedOrigin ? getAccessToken() : null
 
   let response = await fetch(url, {
     ...rest,
-    headers: makeHeaders(),
+    headers: makeHeaders(sentAccessToken),
     body: serializedBody,
   })
 
   if (response.status === 401 && !skipAuth && isTrustedOrigin) {
-    const refreshResult = await refreshSessionAccessToken()
+    const currentAccessToken = getAccessToken()
 
-    if (refreshResult.status === 'success') {
+    // If another request already refreshed the access token while this one was
+    // in flight, retry once with the newer token without triggering another refresh.
+    if (
+      sentAccessToken !== null &&
+      currentAccessToken !== null &&
+      currentAccessToken !== sentAccessToken
+    ) {
       response = await fetch(url, {
         ...rest,
-        headers: makeHeaders(refreshResult.access),
+        headers: makeHeaders(currentAccessToken),
         body: serializedBody,
       })
-    } else if (refreshResult.status === 'transient_error') {
-      throw new ApiError(refreshResult.message, 503)
+    }
+
+    if (response.status === 401 && getRefreshToken()) {
+      const refreshResult = await refreshSessionAccessToken()
+
+      if (refreshResult.status === 'success') {
+        response = await fetch(url, {
+          ...rest,
+          headers: makeHeaders(refreshResult.access),
+          body: serializedBody,
+        })
+      } else if (refreshResult.status === 'transient_error') {
+        throw new ApiError(refreshResult.message, 503)
+      }
     }
   }
 
