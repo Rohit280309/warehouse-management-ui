@@ -15,6 +15,7 @@ import {
   RoleGuard,
 } from '@/components/auth/RouteGuards'
 import { AppLayout } from '@/components/layout'
+import { Toaster } from '@/components/ui/sonner'
 import {
   getNavItemsForRole,
   isNavItemReadOnlyForRole,
@@ -26,6 +27,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
+import { WarehousePage } from '@/pages/WarehousePage'
 import type { AppRoutePath, BreadcrumbSegment } from '@/types/navigation'
 
 function normalizePath(pathname: string): string {
@@ -110,6 +112,8 @@ function AppRoutes() {
                 <RoleGuard allowedRoles={item.allowedRoles}>
                   {item.path === '/' ? (
                     <DashboardPage />
+                  ) : item.path === '/warehouse' ? (
+                    <WarehousePage />
                   ) : (
                     <ModulePlaceholderPage
                       navItem={item}
@@ -134,6 +138,7 @@ function App() {
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <Toaster position="top-right" />
       </AuthProvider>
     </BrowserRouter>
   )
