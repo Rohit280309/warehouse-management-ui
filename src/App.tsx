@@ -27,6 +27,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
+import { MovementHistoryPage } from '@/pages/MovementHistoryPage'
 import { PalletsPage } from '@/pages/PalletsPage'
 import { ShuttlePage } from '@/pages/ShuttlePage'
 import { WarehousePage } from '@/pages/WarehousePage'
@@ -120,6 +121,8 @@ function AppRoutes() {
                     <PalletsPage />
                   ) : item.path === '/shuttle' ? (
                     <ShuttlePage />
+                  ) : item.path === '/movement-history' ? (
+                    <MovementHistoryPage />
                   ) : (
                     <ModulePlaceholderPage
                       navItem={item}

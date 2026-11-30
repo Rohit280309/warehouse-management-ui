@@ -35,3 +35,7 @@ export function formatSignedDelta(value: number): string {
   if (value > 0) return `+${value}`
   return `${value}`
 }
+
+export function formatMovementReference(id: string): string {
+  return `MOV-${id.slice(0, 8).toUpperCase()}`
+}
