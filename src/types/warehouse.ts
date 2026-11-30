@@ -4,6 +4,13 @@ export type WarehouseLocationType = 'TRANSFER' | 'STORAGE'
 
 export type LocationFilterMode = 'ALL' | 'OCCUPIED' | 'AVAILABLE' | 'TRANSFER'
 
+export type PalletStatusFilter = 'ALL' | 'IN_WAREHOUSE' | 'UNLOADED'
+
+export interface PalletListFilters {
+  q?: string
+  in_warehouse?: boolean
+}
+
 export interface WarehousePalletSummary {
   id: string
   pallet_number: string

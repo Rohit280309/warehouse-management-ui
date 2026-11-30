@@ -27,6 +27,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
+import { PalletsPage } from '@/pages/PalletsPage'
 import { WarehousePage } from '@/pages/WarehousePage'
 import type { AppRoutePath, BreadcrumbSegment } from '@/types/navigation'
 
@@ -114,6 +115,8 @@ function AppRoutes() {
                     <DashboardPage />
                   ) : item.path === '/warehouse' ? (
                     <WarehousePage />
+                  ) : item.path === '/pallets' ? (
+                    <PalletsPage />
                   ) : (
                     <ModulePlaceholderPage
                       navItem={item}

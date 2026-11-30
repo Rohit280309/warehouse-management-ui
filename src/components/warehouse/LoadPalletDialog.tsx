@@ -15,25 +15,28 @@ import { Label } from '@/components/ui/label'
 import { ShuttleSelect } from '@/components/warehouse/ShuttleSelect'
 import { ApiError } from '@/services/apiClient'
 import type { ShuttleSummary } from '@/types/dashboard'
-import type { LoadPalletPayload } from '@/types/warehouse'
+import type { LoadPalletPayload, WarehouseLocation } from '@/types/warehouse'
 
 export interface LoadPalletDialogProps {
   open: boolean
   locationCode: string | null
+  availableLocations?: readonly WarehouseLocation[]
   shuttles: readonly ShuttleSummary[]
   onOpenChange: (open: boolean) => void
   onSubmit: (payload: LoadPalletPayload) => Promise<void>
 }
 
 interface LoadPalletFormProps {
-  locationCode: string
+  fixedLocationCode: string | null
+  availableLocations: readonly WarehouseLocation[]
   shuttles: readonly ShuttleSummary[]
   onCancel: () => void
   onSubmit: (payload: LoadPalletPayload) => Promise<void>
 }
 
 function LoadPalletForm({
-  locationCode,
+  fixedLocationCode,
+  availableLocations,
   shuttles,
   onCancel,
   onSubmit,
@@ -42,9 +45,14 @@ function LoadPalletForm({
   const [barcode, setBarcode] = useState('')
   const [productName, setProductName] = useState('')
   const [quantity, setQuantity] = useState('1')
+  const [selectedLocationCode, setSelectedLocationCode] = useState(
+    () => fixedLocationCode ?? availableLocations[0]?.code ?? ''
+  )
   const [shuttleIdentifier, setShuttleIdentifier] = useState('')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const targetCode = fixedLocationCode ?? selectedLocationCode
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -54,6 +62,10 @@ function LoadPalletForm({
     const trimmedProduct = productName.trim()
     const parsedQuantity = Number.parseInt(quantity, 10)
 
+    if (!targetCode) {
+      setErrorMessage('Please select an available destination storage bay.')
+      return
+    }
     if (!trimmedNumber || !trimmedBarcode || !trimmedProduct) {
       setErrorMessage(
         'Pallet number, barcode, and product name are all required.'
@@ -74,7 +86,7 @@ function LoadPalletForm({
         barcode: trimmedBarcode,
         product_name: trimmedProduct,
         quantity: parsedQuantity,
-        location_code: locationCode,
+        location_code: targetCode,
         shuttle_identifier: shuttleIdentifier || null,
       })
     } catch (error) {
@@ -88,6 +100,9 @@ function LoadPalletForm({
     }
   }
 
+  const noBaysAvailable =
+    fixedLocationCode === null && availableLocations.length === 0
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
       {errorMessage && (
@@ -100,6 +115,35 @@ function LoadPalletForm({
         </div>
       )}
 
+      {noBaysAvailable && (
+        <div
+          role="alert"
+          className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+        >
+          All 24 storage bays are currently occupied. Unload a pallet before
+          loading a new one.
+        </div>
+      )}
+
+      {fixedLocationCode === null && (
+        <div className="space-y-1.5">
+          <Label htmlFor="load-destination-bay">Destination Storage Bay</Label>
+          <select
+            id="load-destination-bay"
+            value={selectedLocationCode}
+            onChange={(event) => setSelectedLocationCode(event.target.value)}
+            disabled={isSubmitting || noBaysAvailable}
+            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {availableLocations.map((location) => (
+              <option key={location.id} value={location.code}>
+                {location.code} (Available)
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="load-pallet-number">Pallet Number</Label>
@@ -107,8 +151,8 @@ function LoadPalletForm({
             id="load-pallet-number"
             value={palletNumber}
             onChange={(event) => setPalletNumber(event.target.value)}
-            placeholder="e.g. PLT-003"
-            disabled={isSubmitting}
+            placeholder="e.g. PLT-004"
+            disabled={isSubmitting || noBaysAvailable}
             autoFocus
             required
           />
@@ -120,8 +164,8 @@ function LoadPalletForm({
             id="load-barcode"
             value={barcode}
             onChange={(event) => setBarcode(event.target.value)}
-            placeholder="e.g. BAR003"
-            disabled={isSubmitting}
+            placeholder="e.g. BAR004"
+            disabled={isSubmitting || noBaysAvailable}
             required
           />
         </div>
@@ -134,7 +178,7 @@ function LoadPalletForm({
           value={productName}
           onChange={(event) => setProductName(event.target.value)}
           placeholder="e.g. Industrial Bearings"
-          disabled={isSubmitting}
+          disabled={isSubmitting || noBaysAvailable}
           required
         />
       </div>
@@ -149,7 +193,7 @@ function LoadPalletForm({
             step={1}
             value={quantity}
             onChange={(event) => setQuantity(event.target.value)}
-            disabled={isSubmitting}
+            disabled={isSubmitting || noBaysAvailable}
             required
           />
         </div>
@@ -159,7 +203,7 @@ function LoadPalletForm({
           value={shuttleIdentifier}
           onChange={setShuttleIdentifier}
           shuttles={shuttles}
-          disabled={isSubmitting}
+          disabled={isSubmitting || noBaysAvailable}
         />
       </div>
 
@@ -172,7 +216,7 @@ function LoadPalletForm({
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting || noBaysAvailable}>
           {isSubmitting ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -190,6 +234,7 @@ function LoadPalletForm({
 export function LoadPalletDialog({
   open,
   locationCode,
+  availableLocations = [],
   shuttles,
   onOpenChange,
   onSubmit,
@@ -198,17 +243,28 @@ export function LoadPalletDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Load Pallet into {locationCode}</DialogTitle>
+          <DialogTitle>
+            {locationCode
+              ? `Load Pallet into ${locationCode}`
+              : 'Load New Pallet'}
+          </DialogTitle>
           <DialogDescription>
-            Dispatches a pallet from transfer point A1 into storage bay{' '}
-            <span className="font-mono font-medium">{locationCode}</span>.
+            {locationCode ? (
+              <>
+                Dispatches a pallet from transfer point A1 into storage bay{' '}
+                <span className="font-mono font-medium">{locationCode}</span>.
+              </>
+            ) : (
+              'Dispatches a new pallet from transfer point A1 into an available storage bay.'
+            )}
           </DialogDescription>
         </DialogHeader>
 
-        {locationCode && (
+        {open && (
           <LoadPalletForm
-            key={locationCode}
-            locationCode={locationCode}
+            key={locationCode ?? 'select-bay'}
+            fixedLocationCode={locationCode}
+            availableLocations={availableLocations}
             shuttles={shuttles}
             onCancel={() => onOpenChange(false)}
             onSubmit={onSubmit}

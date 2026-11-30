@@ -9,6 +9,16 @@ export const warehouseService = {
     })
   },
 
+  getAvailableLocations(signal?: AbortSignal): Promise<WarehouseLocation[]> {
+    return apiRequest<WarehouseLocation[]>(
+      '/api/v1/warehouse/locations/available/',
+      {
+        method: 'GET',
+        signal,
+      }
+    )
+  },
+
   getLocationDetail(
     code: string,
     signal?: AbortSignal
