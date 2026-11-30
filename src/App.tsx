@@ -23,6 +23,7 @@ import {
 } from '@/config/navigation'
 import { AuthProvider } from '@/context/AuthProvider'
 import { useAuth } from '@/hooks/useAuth'
+import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
 import type { AppRoutePath, BreadcrumbSegment } from '@/types/navigation'
@@ -107,12 +108,16 @@ function AppRoutes() {
               path={item.path}
               element={
                 <RoleGuard allowedRoles={item.allowedRoles}>
-                  <ModulePlaceholderPage
-                    navItem={item}
-                    isReadOnly={
-                      user ? isNavItemReadOnlyForRole(item, user.role) : false
-                    }
-                  />
+                  {item.path === '/' ? (
+                    <DashboardPage />
+                  ) : (
+                    <ModulePlaceholderPage
+                      navItem={item}
+                      isReadOnly={
+                        user ? isNavItemReadOnlyForRole(item, user.role) : false
+                      }
+                    />
+                  )}
                 </RoleGuard>
               }
             />
