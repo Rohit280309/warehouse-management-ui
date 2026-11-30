@@ -28,6 +28,7 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
 import { PalletsPage } from '@/pages/PalletsPage'
+import { ShuttlePage } from '@/pages/ShuttlePage'
 import { WarehousePage } from '@/pages/WarehousePage'
 import type { AppRoutePath, BreadcrumbSegment } from '@/types/navigation'
 
@@ -117,6 +118,8 @@ function AppRoutes() {
                     <WarehousePage />
                   ) : item.path === '/pallets' ? (
                     <PalletsPage />
+                  ) : item.path === '/shuttle' ? (
+                    <ShuttlePage />
                   ) : (
                     <ModulePlaceholderPage
                       navItem={item}

@@ -1,4 +1,5 @@
 import { apiRequest } from '@/services/apiClient'
+import type { PalletMovement } from '@/types/dashboard'
 import type {
   LoadPalletPayload,
   PalletDetail,
@@ -37,6 +38,28 @@ export const palletService = {
         signal,
       }
     )
+  },
+
+  getMovements(
+    filters?: { pallet_id?: string; operation?: string },
+    signal?: AbortSignal
+  ): Promise<PalletMovement[]> {
+    const params = new URLSearchParams()
+    if (filters?.pallet_id) {
+      params.set('pallet_id', filters.pallet_id)
+    }
+    if (filters?.operation) {
+      params.set('operation', filters.operation)
+    }
+    const query = params.toString()
+    const path = query
+      ? `/api/v1/pallets/movements/?${query}`
+      : '/api/v1/pallets/movements/'
+
+    return apiRequest<PalletMovement[]>(path, {
+      method: 'GET',
+      signal,
+    })
   },
 
   loadPallet(payload: LoadPalletPayload): Promise<PalletOperationResponse> {
