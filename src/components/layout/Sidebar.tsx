@@ -80,6 +80,7 @@ function SidebarNavList({
             key={item.id}
             type="button"
             variant="ghost"
+            data-testid={`sidebar-nav-${item.id}`}
             onClick={() => onNavigate(item.path)}
             aria-current={isActive ? 'page' : undefined}
             aria-label={collapsed ? item.label : undefined}

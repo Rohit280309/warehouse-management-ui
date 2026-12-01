@@ -251,6 +251,7 @@ export function UsersTable({
                 type="button"
                 variant="outline"
                 size="xs"
+                data-testid={`user-status-button-${target.username}`}
                 disabled={target.is_active && blockReason !== null}
                 onClick={() => onToggleStatus(target)}
                 className={
@@ -279,6 +280,7 @@ export function UsersTable({
                   type="button"
                   variant="outline"
                   size="xs"
+                  data-testid={`user-edit-button-${target.username}`}
                   onClick={() => onEditUser(target)}
                 >
                   <Pencil className="size-3" aria-hidden="true" />
@@ -288,6 +290,7 @@ export function UsersTable({
                   type="button"
                   variant="outline"
                   size="xs"
+                  data-testid={`user-password-button-${target.username}`}
                   onClick={() => onResetPassword(target)}
                 >
                   <KeyRound className="size-3" aria-hidden="true" />
@@ -474,7 +477,10 @@ export function UsersTable({
             </TableHeader>
             <TableBody>
               {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow
+                  key={row.id}
+                  data-testid={`user-row-${row.original.username}`}
+                >
                   {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id} className="px-4 py-3">
                       <table.FlexRender cell={cell} />

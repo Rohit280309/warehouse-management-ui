@@ -40,6 +40,10 @@ function GridCellButton({
   return (
     <button
       type="button"
+      data-testid={`warehouse-cell-${location.code}`}
+      data-location-code={location.code}
+      data-location-type={location.location_type}
+      data-occupied={String(isOccupied)}
       onClick={() => onSelect(location.code)}
       aria-pressed={isSelected}
       aria-label={`Location ${location.code}, ${

@@ -121,6 +121,7 @@ export function Header({
           <Button
             type="button"
             variant="ghost"
+            data-testid="user-menu-trigger"
             className="h-9 gap-2 px-2 hover:bg-muted"
             aria-label="Open user menu"
           >
@@ -133,7 +134,10 @@ export function Header({
               <div className="text-xs font-medium text-foreground">
                 {user.name}
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div
+                data-testid="header-user-role"
+                className="text-[11px] text-muted-foreground"
+              >
                 {user.role}
               </div>
             </div>
@@ -167,7 +171,11 @@ export function Header({
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={onLogout}>
+          <DropdownMenuItem
+            variant="destructive"
+            data-testid="user-menu-logout"
+            onClick={onLogout}
+          >
             <LogOut className="size-4" aria-hidden="true" />
             <span>Sign out</span>
           </DropdownMenuItem>

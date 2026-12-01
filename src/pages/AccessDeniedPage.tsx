@@ -11,7 +11,7 @@ export function AccessDeniedPage() {
   const { user } = useAuth()
 
   return (
-    <div className="space-y-6">
+    <div data-testid="access-denied-page" className="space-y-6">
       <PageHeader
         title="Access Denied"
         description="You do not have permission to view this module."

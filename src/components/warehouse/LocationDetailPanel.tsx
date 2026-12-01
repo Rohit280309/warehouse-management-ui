@@ -86,6 +86,7 @@ export function LocationDetailContent({
         {isTransfer ? (
           <Badge
             variant="outline"
+            data-testid="location-detail-status"
             className="gap-1 border-amber-300 bg-amber-50 text-amber-900"
           >
             <ArrowLeftRight className="size-3" aria-hidden="true" />
@@ -94,6 +95,7 @@ export function LocationDetailContent({
         ) : isOccupied ? (
           <Badge
             variant="outline"
+            data-testid="location-detail-status"
             className="gap-1 border-primary/40 bg-primary/10 text-primary"
           >
             <Package className="size-3" aria-hidden="true" />
@@ -102,6 +104,7 @@ export function LocationDetailContent({
         ) : (
           <Badge
             variant="outline"
+            data-testid="location-detail-status"
             className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
           >
             <CheckCircle2 className="size-3" aria-hidden="true" />
@@ -178,6 +181,7 @@ export function LocationDetailContent({
             <Button
               type="button"
               variant="outline"
+              data-testid="unload-pallet-button"
               onClick={() => onRequestUnload(location)}
               className="w-full gap-2 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
@@ -203,6 +207,7 @@ export function LocationDetailContent({
           {canOperate ? (
             <Button
               type="button"
+              data-testid="load-pallet-button"
               onClick={() => onRequestLoad(location.code)}
               className="w-full gap-2"
             >
@@ -223,7 +228,10 @@ export function LocationDetailContent({
 
 export function LocationDetailPanel(props: LocationDetailContentProps) {
   return (
-    <Card className="border border-border shadow-none ring-0">
+    <Card
+      data-testid="location-detail-panel"
+      className="border border-border shadow-none ring-0"
+    >
       <CardHeader className="border-b border-border">
         <CardTitle className="text-sm font-semibold">Location Details</CardTitle>
         <CardDescription>
