@@ -218,8 +218,6 @@ export function WarehousePage() {
         </Card>
       ) : (
         <div className="space-y-6">
-          {occupancy && <WarehouseCapacitySummary occupancy={occupancy} />}
-
           <WarehouseFiltersBar
             filterMode={filterMode}
             onFilterModeChange={setFilterMode}

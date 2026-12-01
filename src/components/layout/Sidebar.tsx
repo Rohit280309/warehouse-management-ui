@@ -67,7 +67,10 @@ function SidebarNavList({
   collapsed,
 }: SidebarNavListProps) {
   return (
-    <nav aria-label="Primary navigation" className="flex-1 space-y-1 p-2">
+    <nav
+      aria-label="Primary navigation"
+      className="flex-1 space-y-1 overflow-y-auto p-2"
+    >
       {items.map((item) => {
         const Icon = item.icon
         const isActive = activePath === item.path
@@ -206,7 +209,7 @@ export function Sidebar({
     <aside
       aria-label="Sidebar"
       className={cn(
-        'hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex',
+        'hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:sticky md:top-0 md:flex md:h-screen md:self-start',
         collapsed ? 'w-16' : 'w-60',
         className
       )}

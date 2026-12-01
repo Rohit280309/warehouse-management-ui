@@ -126,13 +126,18 @@ export function RoleShortcutsCard({ role, className }: RoleShortcutsCardProps) {
   const config = ROLE_SHORTCUTS[role]
 
   return (
-    <Card className={cn('border border-border shadow-none ring-0', className)}>
+    <Card
+      className={cn(
+        'min-w-0 border border-border shadow-none ring-0',
+        className
+      )}
+    >
       <CardHeader className="border-b border-border">
         <CardTitle className="text-sm font-semibold">{config.title}</CardTitle>
         <CardDescription>{config.description}</CardDescription>
       </CardHeader>
 
-      <CardContent className="grid gap-2.5">
+      <CardContent className="flex min-w-0 flex-col gap-2.5">
         {config.items.map((item) => {
           const Icon = item.icon
 
@@ -140,13 +145,13 @@ export function RoleShortcutsCard({ role, className }: RoleShortcutsCardProps) {
             <Link
               key={item.to}
               to={item.to}
-              className="group flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="group flex w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <div className="flex min-w-0 items-start gap-3">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card text-primary">
                   <Icon className="size-4" aria-hidden="true" />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-foreground">
                     {item.label}
                   </div>

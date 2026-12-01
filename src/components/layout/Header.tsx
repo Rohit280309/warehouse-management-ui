@@ -71,19 +71,6 @@ export function Header({
           <Menu className="size-4" aria-hidden="true" />
         </Button>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onToggleSidebar}
-          aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden md:inline-flex"
-        >
-          <PanelLeft className="size-4" aria-hidden="true" />
-        </Button>
-
-        <Separator orientation="vertical" className="h-5" />
-
         <Breadcrumb className="min-w-0">
           <BreadcrumbList>
             {breadcrumbs.map((segment, index) => {
