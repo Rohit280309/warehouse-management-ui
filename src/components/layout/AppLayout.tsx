@@ -92,8 +92,6 @@ export function AppLayout({
           <Header
             breadcrumbs={breadcrumbs}
             user={user}
-            isSidebarCollapsed={isSidebarCollapsed}
-            onToggleSidebar={handleToggleSidebar}
             onOpenMobileNav={() => setIsMobileNavOpen(true)}
             onNavigate={onNavigate}
             onLogout={onLogout}

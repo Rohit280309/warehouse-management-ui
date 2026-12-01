@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { ChevronDown, LogOut, Menu, PanelLeft, Settings, User } from 'lucide-react'
+import { ChevronDown, LogOut, Menu, Settings, User } from 'lucide-react'
 import { cn } from 'cn'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -21,7 +21,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Separator } from '@/components/ui/separator'
 import type {
   AppRoutePath,
   BreadcrumbSegment,
@@ -31,8 +30,6 @@ import type {
 export interface HeaderProps {
   breadcrumbs: readonly BreadcrumbSegment[]
   user: ShellUser
-  isSidebarCollapsed: boolean
-  onToggleSidebar: () => void
   onOpenMobileNav: () => void
   onNavigate: (path: AppRoutePath) => void
   onLogout?: () => void
@@ -40,13 +37,11 @@ export interface HeaderProps {
 }
 
 /**
- * Sticky top navigation bar with sidebar toggles, breadcrumbs, and user menu.
+ * Sticky top navigation bar with mobile navigation trigger, breadcrumbs, and user menu.
  */
 export function Header({
   breadcrumbs,
   user,
-  isSidebarCollapsed,
-  onToggleSidebar,
   onOpenMobileNav,
   onNavigate,
   onLogout,

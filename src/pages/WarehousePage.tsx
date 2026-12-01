@@ -18,7 +18,6 @@ import {
   LocationDetailContent,
   LocationDetailPanel,
   UnloadPalletDialog,
-  WarehouseCapacitySummary,
   WarehouseFiltersBar,
   WarehouseGrid,
   WarehouseSkeleton,
@@ -68,7 +67,6 @@ export function WarehousePage() {
   const { user, hasRole } = useAuth()
   const {
     locations,
-    occupancy,
     shuttles,
     selectedLocation,
     selectedPalletDetail,
