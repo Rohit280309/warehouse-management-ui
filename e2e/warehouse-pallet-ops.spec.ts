@@ -19,6 +19,19 @@ test.describe('Technician Warehouse Pallet Operations', () => {
     await signInViaUi(page, technician)
     await openWarehouseViaSidebar(page)
 
+    // Verify desktop sidebar navigation stays fixed in viewport when page scrolls
+    const navBeforeScroll = await page
+      .getByTestId('sidebar-nav-warehouse')
+      .boundingBox()
+    await page.evaluate(() => window.scrollTo(0, 600))
+    const navAfterScroll = await page
+      .getByTestId('sidebar-nav-warehouse')
+      .boundingBox()
+    expect(navBeforeScroll).not.toBeNull()
+    expect(navAfterScroll).not.toBeNull()
+    expect(navAfterScroll!.y).toBe(navBeforeScroll!.y)
+    await page.evaluate(() => window.scrollTo(0, 0))
+
     const targetBayCode = await ensureEmptyStorageBay(page, 'E5')
     const palletInput = generateUniquePalletInput(targetBayCode)
 
