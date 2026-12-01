@@ -50,9 +50,34 @@ const columnHelper = createColumnHelper<
   PalletMovement
 >()
 
+function getColumnSortDirection(
+  columnId: string,
+  ordering: string | undefined,
+  isServerSorted: boolean,
+  clientSorted: false | 'asc' | 'desc'
+): false | 'asc' | 'desc' {
+  if (!isServerSorted) {
+    return clientSorted
+  }
+  if (ordering === columnId) {
+    return 'asc'
+  }
+  if (ordering === `-${columnId}`) {
+    return 'desc'
+  }
+  return false
+}
+
 export interface MovementHistoryTableProps {
   movements: readonly PalletMovement[]
+  totalCount?: number
+  page?: number
+  pageSize?: number
+  ordering?: string
   hasActiveFilters: boolean
+  onPageChange?: (page: number) => void
+  onPageSizeChange?: (pageSize: number) => void
+  onOrderingChange?: (ordering: string) => void
   onResetFilters: () => void
   onViewDetails: (movement: PalletMovement) => void
 }
@@ -91,10 +116,19 @@ function SortButton({
 
 export function MovementHistoryTable({
   movements,
+  totalCount,
+  page,
+  pageSize,
+  ordering,
   hasActiveFilters,
+  onPageChange,
+  onPageSizeChange,
+  onOrderingChange,
   onResetFilters,
   onViewDetails,
 }: MovementHistoryTableProps) {
+  const isServerPaginated = onPageChange !== undefined
+  const isServerSorted = onOrderingChange !== undefined
   const columns = useMemo(
     () =>
       columnHelper.columns([
@@ -113,8 +147,23 @@ export function MovementHistoryTable({
           header: ({ column }) => (
             <SortButton
               label="Pallet Number"
-              sorted={column.getIsSorted()}
-              onToggle={() => column.toggleSorting()}
+              sorted={getColumnSortDirection(
+                'pallet_number',
+                ordering,
+                isServerSorted,
+                column.getIsSorted()
+              )}
+              onToggle={() => {
+                if (onOrderingChange) {
+                  onOrderingChange(
+                    ordering === 'pallet_number'
+                      ? '-pallet_number'
+                      : 'pallet_number'
+                  )
+                } else {
+                  column.toggleSorting()
+                }
+              }}
             />
           ),
           cell: ({ getValue }) => (
@@ -150,8 +199,23 @@ export function MovementHistoryTable({
           header: ({ column }) => (
             <SortButton
               label="Shuttle"
-              sorted={column.getIsSorted()}
-              onToggle={() => column.toggleSorting()}
+              sorted={getColumnSortDirection(
+                'shuttle_identifier',
+                ordering,
+                isServerSorted,
+                column.getIsSorted()
+              )}
+              onToggle={() => {
+                if (onOrderingChange) {
+                  onOrderingChange(
+                    ordering === 'shuttle_identifier'
+                      ? '-shuttle_identifier'
+                      : 'shuttle_identifier'
+                  )
+                } else {
+                  column.toggleSorting()
+                }
+              }}
             />
           ),
           cell: ({ getValue }) => (
@@ -166,8 +230,23 @@ export function MovementHistoryTable({
           header: ({ column }) => (
             <SortButton
               label="Performed By"
-              sorted={column.getIsSorted()}
-              onToggle={() => column.toggleSorting()}
+              sorted={getColumnSortDirection(
+                'performed_by_username',
+                ordering,
+                isServerSorted,
+                column.getIsSorted()
+              )}
+              onToggle={() => {
+                if (onOrderingChange) {
+                  onOrderingChange(
+                    ordering === 'performed_by_username'
+                      ? '-performed_by_username'
+                      : 'performed_by_username'
+                  )
+                } else {
+                  column.toggleSorting()
+                }
+              }}
             />
           ),
           cell: ({ getValue }) => (
@@ -180,8 +259,21 @@ export function MovementHistoryTable({
           header: ({ column }) => (
             <SortButton
               label="Timestamp"
-              sorted={column.getIsSorted()}
-              onToggle={() => column.toggleSorting()}
+              sorted={getColumnSortDirection(
+                'created_at',
+                ordering,
+                isServerSorted,
+                column.getIsSorted()
+              )}
+              onToggle={() => {
+                if (onOrderingChange) {
+                  onOrderingChange(
+                    ordering === 'created_at' ? '-created_at' : 'created_at'
+                  )
+                } else {
+                  column.toggleSorting()
+                }
+              }}
             />
           ),
           cell: ({ getValue }) => (
@@ -211,7 +303,7 @@ export function MovementHistoryTable({
           ),
         }),
       ]),
-    [onViewDetails]
+    [isServerSorted, onOrderingChange, onViewDetails, ordering]
   )
 
   const table = useTable(
@@ -264,12 +356,30 @@ export function MovementHistoryTable({
     )
   }
 
-  const pageIndex = table.state.pagination.pageIndex
-  const pageSize = table.state.pagination.pageSize
-  const totalRows = table.getRowCount()
-  const pageCount = Math.max(1, table.getPageCount())
-  const startRow = pageIndex * pageSize + 1
-  const endRow = Math.min(totalRows, (pageIndex + 1) * pageSize)
+  const pageIndex = isServerPaginated
+    ? Math.max(0, (page ?? 1) - 1)
+    : table.state.pagination.pageIndex
+  const effectivePageSize = isServerPaginated
+    ? (pageSize ?? 10)
+    : table.state.pagination.pageSize
+  const totalRows = totalCount ?? table.getRowCount()
+  const pageCount = Math.max(
+    1,
+    isServerPaginated
+      ? Math.ceil(totalRows / effectivePageSize)
+      : table.getPageCount()
+  )
+  const canPreviousPage = isServerPaginated
+    ? pageIndex > 0
+    : table.getCanPreviousPage()
+  const canNextPage = isServerPaginated
+    ? pageIndex + 1 < pageCount
+    : table.getCanNextPage()
+  const startRow = totalRows > 0 ? pageIndex * effectivePageSize + 1 : 0
+  const endRow = Math.min(totalRows, (pageIndex + 1) * effectivePageSize)
+  const displayedRows = isServerPaginated
+    ? table.getCoreRowModel().rows
+    : table.getRowModel().rows
 
   return (
     <Card className="border border-border py-0 shadow-none ring-0">
@@ -288,7 +398,7 @@ export function MovementHistoryTable({
           ))}
         </TableHeader>
         <TableBody>
-          {table.getRowModel().rows.map((row) => (
+          {displayedRows.map((row) => (
             <TableRow
               key={row.id}
               onClick={() => onViewDetails(row.original)}
@@ -316,10 +426,15 @@ export function MovementHistoryTable({
             </label>
             <select
               id="movement-page-size"
-              value={pageSize}
-              onChange={(event) =>
-                table.setPageSize(Number(event.target.value))
-              }
+              value={effectivePageSize}
+              onChange={(event) => {
+                const nextSize = Number(event.target.value)
+                if (onPageSizeChange) {
+                  onPageSizeChange(nextSize)
+                } else {
+                  table.setPageSize(nextSize)
+                }
+              }}
               className="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               {[10, 25, 50].map((size) => (
@@ -338,8 +453,14 @@ export function MovementHistoryTable({
               type="button"
               variant="outline"
               size="icon-xs"
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
+              onClick={() => {
+                if (onPageChange) {
+                  onPageChange(Math.max(1, pageIndex))
+                } else {
+                  table.previousPage()
+                }
+              }}
+              disabled={!canPreviousPage}
               aria-label="Previous page"
             >
               <ChevronLeft className="size-3.5" aria-hidden="true" />
@@ -348,8 +469,14 @@ export function MovementHistoryTable({
               type="button"
               variant="outline"
               size="icon-xs"
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
+              onClick={() => {
+                if (onPageChange) {
+                  onPageChange(Math.min(pageCount, pageIndex + 2))
+                } else {
+                  table.nextPage()
+                }
+              }}
+              disabled={!canNextPage}
               aria-label="Next page"
             >
               <ChevronRight className="size-3.5" aria-hidden="true" />

@@ -26,6 +26,10 @@ export function MovementHistoryPage() {
     shuttleOptions,
     operatorOptions,
     filters,
+    page,
+    pageSize,
+    totalCount,
+    ordering,
     selectedMovement,
     selectedPalletDetail,
     isLoading,
@@ -35,6 +39,9 @@ export function MovementHistoryPage() {
     error,
     lastUpdatedAt,
     setFilters,
+    setPage,
+    setPageSize,
+    setOrdering,
     resetFilters,
     selectMovement,
     retryPalletDetail,
@@ -129,14 +136,21 @@ export function MovementHistoryPage() {
             summary={summary}
             shuttleOptions={shuttleOptions}
             operatorOptions={operatorOptions}
-            filteredCount={filteredMovements.length}
+            filteredCount={totalCount}
             onChangeFilters={setFilters}
             onResetFilters={resetFilters}
           />
 
           <MovementHistoryTable
             movements={filteredMovements}
+            totalCount={totalCount}
+            page={page}
+            pageSize={pageSize}
+            ordering={ordering}
             hasActiveFilters={hasActiveFilters}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            onOrderingChange={setOrdering}
             onResetFilters={resetFilters}
             onViewDetails={(movement) => selectMovement(movement.id)}
           />

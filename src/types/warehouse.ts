@@ -9,6 +9,55 @@ export type PalletStatusFilter = 'ALL' | 'IN_WAREHOUSE' | 'UNLOADED'
 export interface PalletListFilters {
   q?: string
   in_warehouse?: boolean
+  page?: number
+  page_size?: number
+  ordering?: string
+}
+
+export interface PalletSummaryMetrics {
+  total_pallets: number
+  in_warehouse_count: number
+  unloaded_count: number
+  total_quantity: number
+}
+
+export interface PaginatedPalletsResponse {
+  count: number
+  next: string | null
+  previous: string | null
+  summary?: PalletSummaryMetrics
+  results: PalletRecord[]
+}
+
+export interface PalletMovementListFilters {
+  pallet_id?: string
+  operation?: string
+  pallet_number?: string
+  shuttle_id?: string
+  shuttle_identifier?: string
+  operator?: string
+  date_from?: string
+  date_to?: string
+  page?: number
+  page_size?: number
+  ordering?: string
+}
+
+export interface MovementSummaryMetrics {
+  total: number
+  load_count: number
+  unload_count: number
+  today_count: number
+  shuttle_options?: string[]
+  operator_options?: string[]
+}
+
+export interface PaginatedMovementsResponse {
+  count: number
+  next: string | null
+  previous: string | null
+  summary?: MovementSummaryMetrics
+  results: PalletMovement[]
 }
 
 export interface WarehousePalletSummary {

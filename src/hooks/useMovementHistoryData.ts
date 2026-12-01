@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError } from '@/services/apiClient'
 import { palletService } from '@/services/palletService'
 import type { MovementOperation, PalletMovement } from '@/types/dashboard'
-import type { PalletDetail } from '@/types/warehouse'
+import type { PalletDetail, PalletMovementListFilters } from '@/types/warehouse'
 
 export type OperationFilter = 'ALL' | MovementOperation
 
@@ -30,6 +30,10 @@ export interface MovementHistoryDataState {
   shuttleOptions: string[]
   operatorOptions: string[]
   filters: MovementHistoryFilters
+  page: number
+  pageSize: number
+  totalCount: number
+  ordering: string
   selectedMovement: PalletMovement | null
   selectedPalletDetail: PalletDetail | null
   isLoading: boolean
@@ -39,6 +43,9 @@ export interface MovementHistoryDataState {
   error: string | null
   lastUpdatedAt: Date | null
   setFilters: (updater: (prev: MovementHistoryFilters) => MovementHistoryFilters) => void
+  setPage: (page: number) => void
+  setPageSize: (pageSize: number) => void
+  setOrdering: (ordering: string) => void
   resetFilters: () => void
   selectMovement: (id: string | null) => void
   retryPalletDetail: () => void
@@ -144,8 +151,18 @@ export function filterMovements(
 
 export function useMovementHistoryData(): MovementHistoryDataState {
   const [movements, setMovements] = useState<PalletMovement[]>([])
-  const [filters, setFilters] =
+  const [totalCount, setTotalCount] = useState(0)
+  const [serverSummary, setServerSummary] = useState<{
+    summary: MovementHistorySummary
+    shuttleOptions: string[]
+    operatorOptions: string[]
+  } | null>(null)
+  const [filters, setFiltersState] =
     useState<MovementHistoryFilters>(INITIAL_FILTERS)
+  const [debouncedPalletNumber, setDebouncedPalletNumber] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSizeState] = useState(10)
+  const [ordering, setOrderingState] = useState('-created_at')
   const [selectedMovementId, setSelectedMovementId] = useState<string | null>(
     null
   )
@@ -158,34 +175,129 @@ export function useMovementHistoryData(): MovementHistoryDataState {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
   const [reloadCounter, setReloadCounter] = useState(0)
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = filters.palletNumber.trim()
+      setDebouncedPalletNumber((prev) => {
+        if (prev !== next) {
+          setPage(1)
+        }
+        return next
+      })
+    }, 250)
+
+    return () => window.clearTimeout(timer)
+  }, [filters.palletNumber])
+
+  const setFilters = useCallback(
+    (updater: (prev: MovementHistoryFilters) => MovementHistoryFilters) => {
+      setFiltersState((prev) => {
+        const next = updater(prev)
+        if (
+          next.operation !== prev.operation ||
+          next.shuttleIdentifier !== prev.shuttleIdentifier ||
+          next.operator !== prev.operator ||
+          next.dateFrom !== prev.dateFrom ||
+          next.dateTo !== prev.dateTo
+        ) {
+          setPage(1)
+        }
+        return next
+      })
+    },
+    []
+  )
+
+  const setPageSize = useCallback((nextSize: number) => {
+    setPageSizeState(nextSize)
+    setPage(1)
+  }, [])
+
+  const setOrdering = useCallback((nextOrdering: string) => {
+    setOrderingState(nextOrdering)
+    setPage(1)
+  }, [])
+
+  const movementCount = movements?.length ?? 0
+
   const refresh = useCallback(() => {
-    if (movements.length === 0) {
+    if (movementCount === 0 && totalCount === 0) {
       setIsLoading(true)
     } else {
       setIsRefreshing(true)
     }
     setError(null)
     setReloadCounter((count) => count + 1)
-  }, [movements.length])
+  }, [movementCount, totalCount])
 
   useEffect(() => {
     const controller = new AbortController()
     let isMounted = true
 
+    const queryFilters: PalletMovementListFilters = {
+      page,
+      page_size: pageSize,
+      ordering,
+    }
+    if (filters.operation !== 'ALL') {
+      queryFilters.operation = filters.operation
+    }
+    if (debouncedPalletNumber) {
+      queryFilters.pallet_number = debouncedPalletNumber
+    }
+    if (filters.shuttleIdentifier !== 'ALL') {
+      queryFilters.shuttle_identifier = filters.shuttleIdentifier
+    }
+    if (filters.operator !== 'ALL') {
+      queryFilters.operator = filters.operator
+    }
+    if (filters.dateFrom) {
+      queryFilters.date_from = filters.dateFrom
+    }
+    if (filters.dateTo) {
+      queryFilters.date_to = filters.dateTo
+    }
+
     async function loadMovements() {
       try {
-        const list = await palletService.getMovements(
-          undefined,
+        const payload = await palletService.getMovements(
+          queryFilters,
           controller.signal
         )
         if (!isMounted || controller.signal.aborted) {
           return
         }
+        const safeResults = Array.isArray(payload?.results)
+          ? payload.results
+          : []
         setError(null)
-        setMovements(list)
+        setMovements(safeResults)
+        setTotalCount(
+          typeof payload?.count === 'number'
+            ? payload.count
+            : safeResults.length
+        )
+        if (payload?.summary) {
+          setServerSummary({
+            summary: {
+              total: payload.summary.total,
+              loadCount: payload.summary.load_count,
+              unloadCount: payload.summary.unload_count,
+              todayCount: payload.summary.today_count,
+            },
+            shuttleOptions: payload.summary.shuttle_options ?? [],
+            operatorOptions: payload.summary.operator_options ?? [],
+          })
+        } else {
+          setServerSummary(null)
+        }
         setLastUpdatedAt(new Date())
       } catch (err) {
         if (!isMounted || controller.signal.aborted) {
+          return
+        }
+        if (err instanceof ApiError && err.status === 404 && page > 1) {
+          setPage(1)
           return
         }
         setError(
@@ -207,11 +319,22 @@ export function useMovementHistoryData(): MovementHistoryDataState {
       isMounted = false
       controller.abort()
     }
-  }, [reloadCounter])
+  }, [
+    debouncedPalletNumber,
+    filters.operation,
+    filters.shuttleIdentifier,
+    filters.operator,
+    filters.dateFrom,
+    filters.dateTo,
+    page,
+    pageSize,
+    ordering,
+    reloadCounter,
+  ])
 
   const selectedMovement = useMemo(
     () =>
-      selectedMovementId
+      selectedMovementId && Array.isArray(movements)
         ? (movements.find((item) => item.id === selectedMovementId) ?? null)
         : null,
     [movements, selectedMovementId]
@@ -225,7 +348,7 @@ export function useMovementHistoryData(): MovementHistoryDataState {
     }
 
     const targetPalletId = selectedPalletId
-    const targetAttempt = detailAttempt + reloadCounter
+    const targetAttempt = detailAttempt
     const controller = new AbortController()
     let isMounted = true
 
@@ -245,15 +368,19 @@ export function useMovementHistoryData(): MovementHistoryDataState {
         }
       } catch (err) {
         if (isMounted && !controller.signal.aborted) {
-          setDetailState({
-            palletId: targetPalletId,
-            attempt: targetAttempt,
-            detail: null,
-            error:
-              err instanceof ApiError
-                ? err.message
-                : 'Unable to load associated pallet details.',
-          })
+          setDetailState((prev) =>
+            prev?.palletId === targetPalletId && prev.detail
+              ? { ...prev, attempt: targetAttempt }
+              : {
+                  palletId: targetPalletId,
+                  attempt: targetAttempt,
+                  detail: null,
+                  error:
+                    err instanceof ApiError
+                      ? err.message
+                      : 'Unable to load associated pallet details.',
+                }
+          )
         }
       }
     }
@@ -266,11 +393,10 @@ export function useMovementHistoryData(): MovementHistoryDataState {
     }
   }, [selectedPalletId, detailAttempt, reloadCounter])
 
-  const currentAttempt = detailAttempt + reloadCounter
   const hasCurrentDetailState =
     Boolean(selectedPalletId) &&
     detailState?.palletId === selectedPalletId &&
-    detailState?.attempt === currentAttempt
+    detailState?.attempt === detailAttempt
 
   const selectedPalletDetail = hasCurrentDetailState
     ? (detailState?.detail ?? null)
@@ -281,27 +407,48 @@ export function useMovementHistoryData(): MovementHistoryDataState {
   const isLoadingPalletDetail =
     Boolean(selectedPalletId) && !hasCurrentDetailState
 
-  const summary = useMemo(() => computeSummary(movements), [movements])
+  const summary = useMemo(
+    () =>
+      serverSummary?.summary ??
+      computeSummary(Array.isArray(movements) ? movements : []),
+    [serverSummary, movements]
+  )
 
   const shuttleOptions = useMemo(
     () =>
-      Array.from(new Set(movements.map((m) => m.shuttle_identifier))).sort(),
-    [movements]
+      serverSummary?.shuttleOptions ??
+      Array.from(
+        new Set(
+          (Array.isArray(movements) ? movements : []).map(
+            (m) => m.shuttle_identifier
+          )
+        )
+      ).sort(),
+    [serverSummary, movements]
   )
 
   const operatorOptions = useMemo(
     () =>
-      Array.from(new Set(movements.map((m) => m.performed_by_username))).sort(),
-    [movements]
+      serverSummary?.operatorOptions ??
+      Array.from(
+        new Set(
+          (Array.isArray(movements) ? movements : []).map(
+            (m) => m.performed_by_username
+          )
+        )
+      ).sort(),
+    [serverSummary, movements]
   )
 
   const filteredMovements = useMemo(
-    () => filterMovements(movements, filters),
-    [movements, filters]
+    () => (Array.isArray(movements) ? movements : []),
+    [movements]
   )
 
   const resetFilters = useCallback(() => {
-    setFilters(INITIAL_FILTERS)
+    setFiltersState(INITIAL_FILTERS)
+    setDebouncedPalletNumber('')
+    setPage(1)
   }, [])
 
   const selectMovement = useCallback((id: string | null) => {
@@ -319,6 +466,10 @@ export function useMovementHistoryData(): MovementHistoryDataState {
     shuttleOptions,
     operatorOptions,
     filters,
+    page,
+    pageSize,
+    totalCount,
+    ordering,
     selectedMovement,
     selectedPalletDetail,
     isLoading,
@@ -328,6 +479,9 @@ export function useMovementHistoryData(): MovementHistoryDataState {
     error,
     lastUpdatedAt,
     setFilters,
+    setPage,
+    setPageSize,
+    setOrdering,
     resetFilters,
     selectMovement,
     retryPalletDetail,

@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-
-import { useVisibilityPolling } from '@/hooks/useVisibilityPolling'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ApiError } from '@/services/apiClient'
 import { dashboardService } from '@/services/dashboardService'
@@ -39,9 +37,16 @@ export interface PalletsDataState {
   error: string | null
   statusFilter: PalletStatusFilter
   searchQuery: string
+  page: number
+  pageSize: number
+  totalCount: number
+  ordering: string
   lastUpdatedAt: Date | null
   setStatusFilter: (filter: PalletStatusFilter) => void
   setSearchQuery: (query: string) => void
+  setPage: (page: number) => void
+  setPageSize: (pageSize: number) => void
+  setOrdering: (ordering: string) => void
   selectPallet: (id: string | null) => void
   retryDetail: () => void
   refresh: () => void
@@ -77,20 +82,22 @@ function computeSummary(records: readonly PalletRecord[]): PalletInventorySummar
   }
 }
 
-const PALLETS_POLL_INTERVAL_MS = 5000
-
 export function usePalletsData(canOperate: boolean): PalletsDataState {
   const [pallets, setPallets] = useState<PalletRecord[]>([])
-  const [allPalletsForSummary, setAllPalletsForSummary] = useState<
-    PalletRecord[]
-  >([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [serverSummary, setServerSummary] =
+    useState<PalletInventorySummary | null>(null)
   const [availableLocations, setAvailableLocations] = useState<
     WarehouseLocation[]
   >([])
   const [shuttles, setShuttles] = useState<ShuttleSummary[]>([])
-  const [statusFilter, setStatusFilter] = useState<PalletStatusFilter>('ALL')
+  const [statusFilter, setStatusFilterState] =
+    useState<PalletStatusFilter>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSizeState] = useState(10)
+  const [ordering, setOrderingState] = useState('-created_at')
   const [selectedPalletId, setSelectedPalletId] = useState<string | null>(null)
   const [detailAttempt, setDetailAttempt] = useState(0)
   const [detailState, setDetailState] =
@@ -100,46 +107,57 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
   const [error, setError] = useState<string | null>(null)
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
   const [reloadCounter, setReloadCounter] = useState(0)
-  const activeRequestRef = useRef(0)
-  const isFetchingRef = useRef(false)
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(searchQuery.trim())
+      const nextQuery = searchQuery.trim()
+      setDebouncedQuery((prev) => {
+        if (prev !== nextQuery) {
+          setPage(1)
+        }
+        return nextQuery
+      })
     }, 250)
 
     return () => window.clearTimeout(timer)
   }, [searchQuery])
 
+  const setStatusFilter = useCallback((nextFilter: PalletStatusFilter) => {
+    setStatusFilterState(nextFilter)
+    setPage(1)
+  }, [])
+
+  const setPageSize = useCallback((nextPageSize: number) => {
+    setPageSizeState(nextPageSize)
+    setPage(1)
+  }, [])
+
+  const setOrdering = useCallback((nextOrdering: string) => {
+    setOrderingState(nextOrdering)
+    setPage(1)
+  }, [])
+
+  const palletCount = pallets?.length ?? 0
+
   const refresh = useCallback(() => {
-    if (allPalletsForSummary.length === 0 && pallets.length === 0) {
+    if (palletCount === 0 && totalCount === 0) {
       setIsLoading(true)
     } else {
       setIsRefreshing(true)
     }
     setError(null)
     setReloadCounter((count) => count + 1)
-  }, [allPalletsForSummary.length, pallets.length])
-
-  const poll = useCallback(() => {
-    setReloadCounter((count) => count + 1)
-  }, [])
-
-  useVisibilityPolling({
-    intervalMs: PALLETS_POLL_INTERVAL_MS,
-    isFetchingRef,
-    onPoll: poll,
-    resetKey: reloadCounter,
-  })
+  }, [palletCount, totalCount])
 
   useEffect(() => {
     const controller = new AbortController()
-    const requestId = activeRequestRef.current + 1
-    activeRequestRef.current = requestId
-    isFetchingRef.current = true
     let isMounted = true
 
-    const filters: PalletListFilters = {}
+    const filters: PalletListFilters = {
+      page,
+      page_size: pageSize,
+      ordering,
+    }
     if (debouncedQuery) {
       filters.q = debouncedQuery
     }
@@ -149,18 +167,12 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
       filters.in_warehouse = false
     }
 
-    const isFiltered =
-      Boolean(filters.q) || filters.in_warehouse !== undefined
-
     async function loadPallets() {
       try {
         const listPromise = palletService.getPallets(
           filters,
           controller.signal
         )
-        const summaryPromise = isFiltered
-          ? palletService.getPallets(undefined, controller.signal)
-          : listPromise
         const availablePromise = canOperate
           ? warehouseService.getAvailableLocations(controller.signal)
           : Promise.resolve<WarehouseLocation[]>([])
@@ -168,10 +180,9 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
           ? dashboardService.getShuttleSummary(controller.signal)
           : Promise.resolve(null)
 
-        const [listResult, summaryResult, availableResult, shuttleResult] =
+        const [listResult, availableResult, shuttleResult] =
           await Promise.allSettled([
             listPromise,
-            summaryPromise,
             availablePromise,
             shuttlePromise,
           ])
@@ -182,6 +193,10 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
 
         if (listResult.status === 'rejected') {
           const reason = listResult.reason
+          if (reason instanceof ApiError && reason.status === 404 && page > 1) {
+            setPage(1)
+            return
+          }
           setError(
             reason instanceof ApiError
               ? reason.message
@@ -190,11 +205,27 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
           return
         }
 
+        const payload = listResult.value
+        const safeResults = Array.isArray(payload?.results)
+          ? payload.results
+          : []
         setError(null)
-        setPallets(listResult.value)
+        setPallets(safeResults)
+        setTotalCount(
+          typeof payload?.count === 'number'
+            ? payload.count
+            : safeResults.length
+        )
 
-        if (summaryResult.status === 'fulfilled') {
-          setAllPalletsForSummary(summaryResult.value)
+        if (payload.summary) {
+          setServerSummary({
+            totalPallets: payload.summary.total_pallets,
+            inWarehouseCount: payload.summary.in_warehouse_count,
+            unloadedCount: payload.summary.unloaded_count,
+            totalQuantity: payload.summary.total_quantity,
+          })
+        } else {
+          setServerSummary(null)
         }
 
         if (availableResult.status === 'fulfilled') {
@@ -207,9 +238,6 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
 
         setLastUpdatedAt(new Date())
       } finally {
-        if (activeRequestRef.current === requestId) {
-          isFetchingRef.current = false
-        }
         if (isMounted && !controller.signal.aborted) {
           setIsLoading(false)
           setIsRefreshing(false)
@@ -223,7 +251,7 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
       isMounted = false
       controller.abort()
     }
-  }, [canOperate, debouncedQuery, statusFilter, reloadCounter])
+  }, [canOperate, debouncedQuery, statusFilter, page, pageSize, ordering, reloadCounter])
 
   useEffect(() => {
     if (!selectedPalletId) {
@@ -277,13 +305,9 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
   }, [selectedPalletId, detailAttempt, reloadCounter])
 
   const selectedPallet = useMemo(() => {
-    if (!selectedPalletId) return null
-    return (
-      pallets.find((item) => item.id === selectedPalletId) ??
-      allPalletsForSummary.find((item) => item.id === selectedPalletId) ??
-      null
-    )
-  }, [selectedPalletId, pallets, allPalletsForSummary])
+    if (!selectedPalletId || !Array.isArray(pallets)) return null
+    return pallets.find((item) => item.id === selectedPalletId) ?? null
+  }, [selectedPalletId, pallets])
 
   const hasCurrentDetailState =
     Boolean(selectedPalletId) &&
@@ -299,8 +323,8 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
   const isLoadingDetail = Boolean(selectedPalletId) && !hasCurrentDetailState
 
   const summary = useMemo(
-    () => computeSummary(allPalletsForSummary),
-    [allPalletsForSummary]
+    () => serverSummary ?? computeSummary(Array.isArray(pallets) ? pallets : []),
+    [serverSummary, pallets]
   )
 
   const selectPallet = useCallback((id: string | null) => {
@@ -339,9 +363,16 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
     error,
     statusFilter,
     searchQuery,
+    page,
+    pageSize,
+    totalCount,
+    ordering,
     lastUpdatedAt,
     setStatusFilter,
     setSearchQuery,
+    setPage,
+    setPageSize,
+    setOrdering,
     selectPallet,
     retryDetail,
     refresh,

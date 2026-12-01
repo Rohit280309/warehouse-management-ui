@@ -62,9 +62,16 @@ export function PalletsPage() {
     error,
     statusFilter,
     searchQuery,
+    page,
+    pageSize,
+    totalCount,
+    ordering,
     lastUpdatedAt,
     setStatusFilter,
     setSearchQuery,
+    setPage,
+    setPageSize,
+    setOrdering,
     selectPallet,
     retryDetail,
     refresh,
@@ -192,13 +199,20 @@ export function PalletsPage() {
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
             summary={summary}
-            filteredCount={pallets.length}
+            filteredCount={totalCount}
           />
 
           <PalletInventoryTable
             pallets={pallets}
+            totalCount={totalCount}
+            page={page}
+            pageSize={pageSize}
+            ordering={ordering}
             canOperate={canOperate}
             hasActiveFilters={hasActiveFilters}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            onOrderingChange={setOrdering}
             onResetFilters={handleResetFilters}
             onViewDetails={(pallet) => selectPallet(pallet.id)}
             onRequestUnload={(pallet) => setUnloadTargetPallet(pallet)}

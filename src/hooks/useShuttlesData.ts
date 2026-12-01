@@ -136,7 +136,10 @@ export function useShuttlesData(): ShuttlesDataState {
     async function loadDetail() {
       const [detailResult, movementsResult] = await Promise.allSettled([
         shuttleService.getShuttleDetail(targetId, controller.signal),
-        palletService.getMovements(undefined, controller.signal),
+        palletService.getMovements(
+          { shuttle_id: targetId, page_size: 15 },
+          controller.signal
+        ),
       ])
 
       if (!isMounted || controller.signal.aborted) {
@@ -160,7 +163,7 @@ export function useShuttlesData(): ShuttlesDataState {
 
       const shuttleMovements =
         movementsResult.status === 'fulfilled'
-          ? movementsResult.value
+          ? movementsResult.value.results
               .filter((movement) => movement.shuttle === targetId)
               .slice(0, 15)
           : []
