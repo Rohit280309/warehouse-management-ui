@@ -18,7 +18,6 @@ import { AppLayout } from '@/components/layout'
 import { Toaster } from '@/components/ui/sonner'
 import {
   getNavItemsForRole,
-  isNavItemReadOnlyForRole,
   SIDEBAR_NAV_ITEMS,
   toShellUser,
 } from '@/config/navigation'
@@ -26,10 +25,10 @@ import { AuthProvider } from '@/context/AuthProvider'
 import { useAuth } from '@/hooks/useAuth'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { LoginPage } from '@/pages/LoginPage'
-import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
 import { MovementHistoryPage } from '@/pages/MovementHistoryPage'
 import { PalletsPage } from '@/pages/PalletsPage'
 import { ShuttlePage } from '@/pages/ShuttlePage'
+import { UsersPage } from '@/pages/UsersPage'
 import { WarehousePage } from '@/pages/WarehousePage'
 import type { AppRoutePath, BreadcrumbSegment } from '@/types/navigation'
 
@@ -97,8 +96,6 @@ function AuthenticatedShell() {
 }
 
 function AppRoutes() {
-  const { user } = useAuth()
-
   return (
     <Routes>
       <Route element={<PublicOnlyRoute />}>
@@ -124,12 +121,7 @@ function AppRoutes() {
                   ) : item.path === '/movement-history' ? (
                     <MovementHistoryPage />
                   ) : (
-                    <ModulePlaceholderPage
-                      navItem={item}
-                      isReadOnly={
-                        user ? isNavItemReadOnlyForRole(item, user.role) : false
-                      }
-                    />
+                    <UsersPage />
                   )}
                 </RoleGuard>
               }

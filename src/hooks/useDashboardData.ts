@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling'
 
 import { ApiError } from '@/services/apiClient'
 import { dashboardService } from '@/services/dashboardService'
@@ -19,6 +21,8 @@ export interface DashboardDataState {
   refresh: () => void
 }
 
+const DASHBOARD_POLL_INTERVAL_MS = 5000
+
 export function useDashboardData(recentMovementsLimit = 10): DashboardDataState {
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [shuttles, setShuttles] = useState<ShuttleSummary[]>([])
@@ -29,6 +33,8 @@ export function useDashboardData(recentMovementsLimit = 10): DashboardDataState 
   const [error, setError] = useState<string | null>(null)
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
   const [reloadCounter, setReloadCounter] = useState(0)
+  const activeRequestRef = useRef(0)
+  const isFetchingRef = useRef(false)
 
   const refresh = useCallback(() => {
     if (overview === null) {
@@ -40,8 +46,22 @@ export function useDashboardData(recentMovementsLimit = 10): DashboardDataState 
     setReloadCounter((count) => count + 1)
   }, [overview])
 
+  const poll = useCallback(() => {
+    setReloadCounter((count) => count + 1)
+  }, [])
+
+  useVisibilityPolling({
+    intervalMs: DASHBOARD_POLL_INTERVAL_MS,
+    isFetchingRef,
+    onPoll: poll,
+    resetKey: reloadCounter,
+  })
+
   useEffect(() => {
     const controller = new AbortController()
+    const requestId = activeRequestRef.current + 1
+    activeRequestRef.current = requestId
+    isFetchingRef.current = true
     let isMounted = true
 
     async function loadDashboard() {
@@ -77,17 +97,26 @@ export function useDashboardData(recentMovementsLimit = 10): DashboardDataState 
         if (shuttleResult.status === 'fulfilled') {
           setShuttles(shuttleResult.value.shuttles)
         } else {
-          setShuttles(nextOverview.shuttle ? [nextOverview.shuttle] : [])
+          setShuttles((prev) =>
+            prev.length > 0
+              ? prev
+              : nextOverview.shuttle
+                ? [nextOverview.shuttle]
+                : []
+          )
         }
 
         if (historyResult.status === 'fulfilled') {
           setHistorySummary(historyResult.value)
         } else {
-          setHistorySummary(null)
+          setHistorySummary((prev) => prev)
         }
 
         setLastUpdatedAt(new Date())
       } finally {
+        if (activeRequestRef.current === requestId) {
+          isFetchingRef.current = false
+        }
         if (isMounted && !controller.signal.aborted) {
           setIsLoading(false)
           setIsRefreshing(false)

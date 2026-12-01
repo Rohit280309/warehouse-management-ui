@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling'
 
 import { ApiError } from '@/services/apiClient'
 import { dashboardService } from '@/services/dashboardService'
@@ -37,6 +39,8 @@ interface PalletDetailFetchState {
   detail: PalletDetail | null
 }
 
+const WAREHOUSE_POLL_INTERVAL_MS = 3000
+
 export function useWarehouseData(): WarehouseDataState {
   const [locations, setLocations] = useState<WarehouseLocation[]>([])
   const [occupancy, setOccupancy] = useState<OccupancyMetrics | null>(null)
@@ -50,6 +54,8 @@ export function useWarehouseData(): WarehouseDataState {
   const [error, setError] = useState<string | null>(null)
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
   const [reloadCounter, setReloadCounter] = useState(0)
+  const activeRequestRef = useRef(0)
+  const isFetchingRef = useRef(false)
 
   const refresh = useCallback(() => {
     if (locations.length === 0) {
@@ -61,8 +67,22 @@ export function useWarehouseData(): WarehouseDataState {
     setReloadCounter((count) => count + 1)
   }, [locations.length])
 
+  const poll = useCallback(() => {
+    setReloadCounter((count) => count + 1)
+  }, [])
+
+  useVisibilityPolling({
+    intervalMs: WAREHOUSE_POLL_INTERVAL_MS,
+    isFetchingRef,
+    onPoll: poll,
+    resetKey: reloadCounter,
+  })
+
   useEffect(() => {
     const controller = new AbortController()
+    const requestId = activeRequestRef.current + 1
+    activeRequestRef.current = requestId
+    isFetchingRef.current = true
     let isMounted = true
 
     async function loadWarehouse() {
@@ -115,6 +135,9 @@ export function useWarehouseData(): WarehouseDataState {
 
         setLastUpdatedAt(new Date())
       } finally {
+        if (activeRequestRef.current === requestId) {
+          isFetchingRef.current = false
+        }
         if (isMounted && !controller.signal.aborted) {
           setIsLoading(false)
           setIsRefreshing(false)
@@ -160,7 +183,11 @@ export function useWarehouseData(): WarehouseDataState {
         }
       } catch {
         if (isMounted && !controller.signal.aborted) {
-          setDetailState({ palletId: targetPalletId, detail: null })
+          setDetailState((prev) =>
+            prev?.palletId === targetPalletId
+              ? prev
+              : { palletId: targetPalletId, detail: null }
+          )
         }
       }
     }

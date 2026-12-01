@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling'
 
 import { ApiError } from '@/services/apiClient'
 import { dashboardService } from '@/services/dashboardService'
@@ -75,6 +77,8 @@ function computeSummary(records: readonly PalletRecord[]): PalletInventorySummar
   }
 }
 
+const PALLETS_POLL_INTERVAL_MS = 5000
+
 export function usePalletsData(canOperate: boolean): PalletsDataState {
   const [pallets, setPallets] = useState<PalletRecord[]>([])
   const [allPalletsForSummary, setAllPalletsForSummary] = useState<
@@ -96,6 +100,8 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
   const [error, setError] = useState<string | null>(null)
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
   const [reloadCounter, setReloadCounter] = useState(0)
+  const activeRequestRef = useRef(0)
+  const isFetchingRef = useRef(false)
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -115,8 +121,22 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
     setReloadCounter((count) => count + 1)
   }, [allPalletsForSummary.length, pallets.length])
 
+  const poll = useCallback(() => {
+    setReloadCounter((count) => count + 1)
+  }, [])
+
+  useVisibilityPolling({
+    intervalMs: PALLETS_POLL_INTERVAL_MS,
+    isFetchingRef,
+    onPoll: poll,
+    resetKey: reloadCounter,
+  })
+
   useEffect(() => {
     const controller = new AbortController()
+    const requestId = activeRequestRef.current + 1
+    activeRequestRef.current = requestId
+    isFetchingRef.current = true
     let isMounted = true
 
     const filters: PalletListFilters = {}
@@ -187,6 +207,9 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
 
         setLastUpdatedAt(new Date())
       } finally {
+        if (activeRequestRef.current === requestId) {
+          isFetchingRef.current = false
+        }
         if (isMounted && !controller.signal.aborted) {
           setIsLoading(false)
           setIsRefreshing(false)
@@ -208,7 +231,7 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
     }
 
     const targetId = selectedPalletId
-    const targetAttempt = detailAttempt + reloadCounter
+    const targetAttempt = detailAttempt
     const controller = new AbortController()
     let isMounted = true
 
@@ -228,15 +251,19 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
         }
       } catch (err) {
         if (isMounted && !controller.signal.aborted) {
-          setDetailState({
-            palletId: targetId,
-            attempt: targetAttempt,
-            detail: null,
-            error:
-              err instanceof ApiError
-                ? err.message
-                : 'Unable to load pallet details.',
-          })
+          setDetailState((prev) =>
+            prev?.palletId === targetId && prev.detail
+              ? { ...prev, attempt: targetAttempt }
+              : {
+                  palletId: targetId,
+                  attempt: targetAttempt,
+                  detail: null,
+                  error:
+                    err instanceof ApiError
+                      ? err.message
+                      : 'Unable to load pallet details.',
+                }
+          )
         }
       }
     }
@@ -258,11 +285,10 @@ export function usePalletsData(canOperate: boolean): PalletsDataState {
     )
   }, [selectedPalletId, pallets, allPalletsForSummary])
 
-  const currentAttempt = detailAttempt + reloadCounter
   const hasCurrentDetailState =
     Boolean(selectedPalletId) &&
     detailState?.palletId === selectedPalletId &&
-    detailState?.attempt === currentAttempt
+    detailState?.attempt === detailAttempt
 
   const selectedPalletDetail = hasCurrentDetailState
     ? (detailState?.detail ?? null)
